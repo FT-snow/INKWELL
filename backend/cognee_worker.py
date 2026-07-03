@@ -33,7 +33,7 @@ if env_path.exists():
             os.environ.setdefault(k.strip(), v.strip())
 
 os.environ.setdefault("LLM_PROVIDER", "openai")
-os.environ.setdefault("LLM_MODEL", "openrouter/openai/gpt-4o-mini")
+os.environ.setdefault("LLM_MODEL", "openai/gpt-oss-120b")
 os.environ.setdefault("LLM_ENDPOINT", "https://openrouter.ai/api/v1")
 
 import cognee
@@ -109,6 +109,7 @@ async def handle_ingest(data: dict) -> dict:
     history.setdefault("chapters", []).append(cm)
     for e in entities:
         em = e.model_dump()
+        em["story_name"] = story_name
         existing = [x for x in history.setdefault("entities", []) if x["name"] == e.name]
         if not existing:
             existing = [x for x in history["entities"] if e.name in x.get("aliases", [])]
@@ -116,7 +117,7 @@ async def handle_ingest(data: dict) -> dict:
             existing = [x for x in history["entities"] if x["name"] in e.aliases]
         if existing:
             merged = existing[0]
-            merged.update({k: v for k, v in em.items() if v is not None and k != "attributes" and k != "aliases"})
+            merged.update({k: v for k, v in em.items() if v is not None and k != "attributes" and k != "aliases" and k != "story_name"})
             merged["attributes"].update(em.get("attributes", {}))
             merged["aliases"] = list(set(merged.get("aliases", []) + e.aliases))
             merged["last_mentioned"] = max(merged.get("last_mentioned", 0), e.last_mentioned or chapter.chapter_id)
@@ -124,13 +125,16 @@ async def handle_ingest(data: dict) -> dict:
             history["entities"].append(em)
     for t in threads:
         tm = t.model_dump()
+        tm["story_name"] = story_name
         existing = [x for x in history.setdefault("threads", []) if x["description"] == t.description]
         if existing:
             existing[0].update(tm)
         else:
             history["threads"].append(tm)
     for c in contradictions:
-        history.setdefault("contradictions", []).append(c.model_dump())
+        cd = c.model_dump()
+        cd["story_name"] = story_name
+        history.setdefault("contradictions", []).append(cd)
     save_history(history)
 
     review = ReviewSummary(

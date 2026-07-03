@@ -1,6 +1,67 @@
 import { spawn, type ChildProcess } from "child_process";
 import path from "path";
 
+const RAILWAY_URL = process.env.RAILWAY_URL;
+
+type RouteDef = {
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  path: string | ((payload: Record<string, unknown>) => string);
+};
+
+const ROUTES: Record<string, RouteDef> = {
+  ingest: { method: "POST", path: "/api/ingest" },
+  query: { method: "POST", path: "/api/query" },
+  archive: { method: "POST", path: "/api/archive" },
+  history: { method: "GET", path: "/api/history" },
+  what_if: { method: "POST", path: "/api/what-if" },
+  stories: { method: "GET", path: "/api/stories" },
+  create_story: { method: "POST", path: "/api/stories" },
+  delete_story: { method: "DELETE", path: "/api/stories" },
+  query_author: { method: "POST", path: "/api/query-author" },
+  query_disagreement: { method: "POST", path: "/api/query-disagreement" },
+  create_annotation: { method: "POST", path: "/api/annotations" },
+  list_annotations: { method: "GET", path: "/api/annotations" },
+  update_annotation: { method: "PATCH", path: (p) => `/api/annotations/${p.id}` },
+  annotation_feedback: { method: "POST", path: "/api/annotation-feedback" },
+  reader_note: { method: "POST", path: "/api/reader-note" },
+  list_reader_notes: { method: "GET", path: "/api/reader-notes" },
+  reader_summary: { method: "GET", path: "/api/reader-summary" },
+};
+
+async function httpCommand(command: string, payload: Record<string, unknown>): Promise<unknown> {
+  const route = ROUTES[command];
+  if (!route) throw new Error(`unknown command: ${command}`);
+
+  const base = RAILWAY_URL!.replace(/\/+$/, "");
+  const urlPath = typeof route.path === "function" ? route.path(payload) : route.path;
+
+  if (route.method === "GET") {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(payload)) {
+      if (v !== undefined && v !== null) params.set(k, String(v));
+    }
+    const qs = params.toString();
+    const url = `${base}${urlPath}${qs ? `?${qs}` : ""}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Railway ${command} failed (${res.status}): ${body}`);
+    }
+    return res.json();
+  }
+
+  const res = await fetch(`${base}${urlPath}`, {
+    method: route.method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Railway ${command} failed (${res.status}): ${body}`);
+  }
+  return res.json();
+}
+
 let workerProcess: ChildProcess | null = null;
 let requestId = 0;
 const pending = new Map<number, (data: unknown) => void>();
@@ -26,11 +87,10 @@ function spawnWorker() {
       try {
         const parsed = JSON.parse(line) as { ok: boolean; data?: unknown; error?: string; _id?: number };
         const id = parsed._id;
-        console.error("[cognee] parsed response, id:", id, "ok:", parsed.ok, "hasPending:", pending.has(id ?? -1));
         if (id !== undefined && pending.has(id)) {
           const resolve = pending.get(id)!;
           pending.delete(id);
-          resolve(parsed);  // always pass full response {ok, data?, error?}
+          resolve(parsed);
         }
       } catch (e) {
         console.error("[cognee] parse error:", (e as Error).message, "line:", line.substring(0, 200));
@@ -66,9 +126,14 @@ export async function cogneeCommand(
   command: string,
   payload: Record<string, unknown> = {}
 ): Promise<unknown> {
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL && !RAILWAY_URL) {
     throw new Error("Cognee worker not available in serverless. Run the Python backend separately and update API routes to point to its URL.");
   }
+
+  if (RAILWAY_URL) {
+    return httpCommand(command, payload);
+  }
+
   const id = ++requestId;
   const proc = ensureWorker();
 
