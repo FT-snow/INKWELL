@@ -151,13 +151,75 @@ async def handle_ingest(data: dict) -> dict:
 
 async def handle_query(data: dict) -> dict:
     question = data["question"]
-    results = await cognee.recall(
-        query_text=question,
-        datasets=[STORY_DATASET],
-        top_k=10,
-    )
-    formatted = "\n\n".join(str(r) for r in (results or [])[:5]) or "No relevant information found."
-    return {"answer": formatted}
+    story_name = data.get("story_name", STORY_DATASET)
+
+    # Try Cognee's vector recall first
+    try:
+        results = await cognee.recall(
+            query_text=question,
+            datasets=[story_name],
+            top_k=10,
+        )
+        parts = []
+        for r in (results or []):
+            txt = getattr(r, "text", None) or (r.get("text") if isinstance(r, dict) else None)
+            if txt:
+                parts.append(str(txt))
+        if parts:
+            return {"answer": "\n\n".join(parts[:5])}
+    except Exception:
+        pass
+
+    # Fallback: search history JSON entities + chapters
+    history = load_history()
+    if story_name:
+        entities = [e for e in history.get("entities", []) if e.get("story_name") == story_name]
+        chapters = [c for c in history.get("chapters", []) if c.get("story_name") == story_name]
+    else:
+        entities = history.get("entities", [])
+        chapters = history.get("chapters", [])
+
+    entity_summary = "\n".join(
+        f"{e['name']} ({e.get('type', '?')}): "
+        + "; ".join(f"{k}={v}" for k, v in e.get("attributes", {}).items() if k not in ("attribute_provenance",))
+        for e in entities[:30]
+    ) if entities else "None found."
+
+    chapter_summary = "\n".join(
+        f"Ch.{c['chapter_id']} ({c.get('title','?')}): {c['raw_text'][:300]}..."
+        for c in chapters[:5]
+    ) if chapters else "None found."
+
+    threads = [t for t in history.get("threads", []) if not story_name or t.get("story_name") == story_name]
+    thread_summary = "\n".join(
+        f"- {t['description']} (urgency: {t.get('urgency_score', '?')}, status: {t.get('status', '?')})"
+        for t in threads[:10]
+    ) if threads else "None found."
+
+    prompt = f"""You are a literary analysis assistant. Answer the question based on the provided story data.
+
+STORY: {story_name}
+
+ENTITIES:
+{entity_summary}
+
+CHAPTERS:
+{chapter_summary}
+
+THREADS:
+{thread_summary}
+
+Question: {question}
+
+Provide a concise, accurate answer based ONLY on the data above. If the data doesn't contain enough information, say so."""
+    raw = await llm_call(prompt)
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and "answer" in parsed:
+            return {"answer": parsed["answer"]}
+    except json.JSONDecodeError:
+        pass
+    return {"answer": raw}
 
 
 async def handle_archive(data: dict) -> dict:

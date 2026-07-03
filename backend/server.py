@@ -74,6 +74,7 @@ async def ingest(req: IngestRequest):
 
 class QueryRequest(BaseModel):
     question: str
+    story_name: str | None = None
 
 
 @app.post("/api/query")

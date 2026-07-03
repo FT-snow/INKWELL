@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env.local
+*.tsbuildinfo
+test-story
+
+backend/.venv
+backend/__pycache__
+backend/.inkwell_history.json
+backend/*.pyc
