@@ -66,6 +66,9 @@ export async function cogneeCommand(
   command: string,
   payload: Record<string, unknown> = {}
 ): Promise<unknown> {
+  if (process.env.VERCEL) {
+    throw new Error("Cognee worker not available in serverless. Run the Python backend separately and update API routes to point to its URL.");
+  }
   const id = ++requestId;
   const proc = ensureWorker();
 

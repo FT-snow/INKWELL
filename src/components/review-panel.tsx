@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { ReviewSummary, Annotation } from "@/lib/types";
+import type { ReviewSummary } from "@/lib/types";
 import { useArchive, useAnnotation } from "@/hooks/use-story";
 import AnnotationForm from "@/components/annotation-form";
 
