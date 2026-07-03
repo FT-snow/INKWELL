@@ -20,6 +20,7 @@ import sys
 import json
 import uuid
 import asyncio
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -47,6 +48,7 @@ HISTORY_PATH = os.environ.get(
     "HISTORY_PATH",
     os.path.join(os.path.dirname(__file__), ".inkwell_history.json"),
 )
+SEED_DATA_SCRIPT = os.path.join(os.path.dirname(__file__), "seed_data.py")
 
 
 def load_history() -> dict:
@@ -64,7 +66,30 @@ def save_history(data: dict):
         json.dump(data, f, indent=2, default=str)
 
 
+def maybe_seed_demo_history():
+    auto_seed = os.environ.get("SEED_DEMO_DATA", "true").lower() in ("1", "true", "yes")
+    if not auto_seed or not os.path.exists(SEED_DATA_SCRIPT):
+        return
+
+    history = load_history()
+    has_content = any(history.get(key) for key in (
+        "chapters",
+        "entities",
+        "threads",
+        "annotations",
+        "reader_notes",
+        "contradictions",
+        "stories",
+    ))
+    if has_content:
+        return
+
+    subprocess.run([sys.executable, SEED_DATA_SCRIPT], check=True)
+
+
 async def init():
+    maybe_seed_demo_history()
+
     key = os.environ.get("LLM_API_KEY", "")
     endpoint = os.environ.get("LLM_ENDPOINT", "https://openrouter.ai/api/v1")
     model = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
