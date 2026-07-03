@@ -43,7 +43,10 @@ from schemas import Chapter, Thread, Contradiction, Entity, EntityAttribute, Aut
 
 
 STORY_DATASET = "inkwell"
-HISTORY_PATH = os.path.join(os.path.dirname(__file__), ".inkwell_history.json")
+HISTORY_PATH = os.environ.get(
+    "HISTORY_PATH",
+    os.path.join(os.path.dirname(__file__), ".inkwell_history.json"),
+)
 
 
 def load_history() -> dict:
@@ -54,6 +57,9 @@ def load_history() -> dict:
 
 
 def save_history(data: dict):
+    history_dir = os.path.dirname(HISTORY_PATH)
+    if history_dir:
+        os.makedirs(history_dir, exist_ok=True)
     with open(HISTORY_PATH, "w") as f:
         json.dump(data, f, indent=2, default=str)
 
@@ -61,7 +67,7 @@ def save_history(data: dict):
 async def init():
     key = os.environ.get("LLM_API_KEY", "")
     endpoint = os.environ.get("LLM_ENDPOINT", "https://openrouter.ai/api/v1")
-    model = os.environ.get("LLM_MODEL", "openrouter/openai/gpt-4o-mini")
+    model = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
     provider = os.environ.get("LLM_PROVIDER", "openai")
 
     cognee.config.set_llm_provider(provider)
