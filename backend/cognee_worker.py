@@ -84,7 +84,10 @@ def maybe_seed_demo_history():
     if has_content:
         return
 
-    subprocess.run([sys.executable, SEED_DATA_SCRIPT], check=True)
+    try:
+        subprocess.run([sys.executable, SEED_DATA_SCRIPT], check=True)
+    except subprocess.CalledProcessError as exc:
+        print(f"[seed] failed: {exc}", file=sys.stderr)
 
 
 async def init():

@@ -16,6 +16,9 @@ def load():
     return {"chapters": [], "entities": [], "threads": [], "annotations": [], "downweighted_keys": [], "contradictions": [], "reader_notes": [], "stories": []}
 
 def save(data):
+    history_dir = os.path.dirname(HISTORY_PATH)
+    if history_dir:
+        os.makedirs(history_dir, exist_ok=True)
     with open(HISTORY_PATH, "w") as f:
         json.dump(data, f, indent=2, default=str)
 
