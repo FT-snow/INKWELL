@@ -20,7 +20,6 @@ import sys
 import json
 import uuid
 import asyncio
-import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -595,24 +594,6 @@ async def handle_query_disagreement(data: dict) -> dict:
     return {"author_a": author_a, "author_b": author_b, "contradictions": filtered}
 
 
-async def handle_add_author(data: dict) -> dict:
-    author = Author(**data)
-    history = load_history()
-    history.setdefault("authors", [])
-    existing = [a for a in history["authors"] if a["name"] == author.name]
-    if existing:
-        existing[0].update(author.model_dump())
-    else:
-        history["authors"].append(author.model_dump())
-    save_history(history)
-    return {"author": author.model_dump()}
-
-
-async def handle_list_authors(data: dict) -> dict:
-    history = load_history()
-    return {"authors": history.get("authors", [])}
-
-
 async def handle_reader_note(data: dict) -> dict:
     reader_id = data["reader_id"]
     raw_text = data["raw_text"]
@@ -742,15 +723,6 @@ async def handle_list_reader_notes() -> dict:
     return {"reader_notes": history.get("reader_notes", [])}
 
 
-async def handle_reader_summary() -> dict:
-    history = load_history()
-    notes = history.get("reader_notes", [])
-    confirmed = sum(1 for n in notes if n["classification"] == "confirmed")
-    new_ = sum(1 for n in notes if n["classification"] == "new")
-    misread = sum(1 for n in notes if n["classification"] == "misread")
-    return {"confirmed": confirmed, "new": new_, "misread": misread, "total": len(notes)}
-
-
 async def handle_create_annotation(data: dict) -> dict:
     history = load_history()
     annotation = Annotation(
@@ -822,15 +794,12 @@ COMMANDS = {
     "delete_story": handle_delete_story,
     "query_author": handle_query_author,
     "query_disagreement": handle_query_disagreement,
-    "add_author": handle_add_author,
-    "list_authors": handle_list_authors,
     "create_annotation": handle_create_annotation,
     "list_annotations": handle_list_annotations,
     "update_annotation": handle_update_annotation,
     "annotation_feedback": handle_annotation_feedback,
     "reader_note": handle_reader_note,
     "list_reader_notes": lambda _: handle_list_reader_notes(),
-    "reader_summary": lambda _: handle_reader_summary(),
 }
 
 

@@ -34,7 +34,6 @@ from cognee_worker import (
     handle_annotation_feedback,
     handle_reader_note,
     handle_list_reader_notes,
-    handle_reader_summary,
 )
 
 
@@ -206,11 +205,6 @@ async def reader_note(req: ReaderNoteRequest):
 @app.get("/api/reader-notes")
 async def list_reader_notes():
     return await handle_list_reader_notes()
-
-
-@app.get("/api/reader-summary")
-async def reader_summary():
-    return await handle_reader_summary()
 
 
 if __name__ == "__main__":

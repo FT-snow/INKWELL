@@ -27,12 +27,6 @@ export interface Thread {
   urgency_score: number;
 }
 
-export interface Author {
-  name: string;
-  role: "writer" | "editor" | "beta_reader" | "gm" | "player";
-  joined_at: string;
-}
-
 export interface Contradiction {
   entity_name: string;
   attribute_key: string;
@@ -58,23 +52,19 @@ export interface ReviewSummary {
   resolved_threads: Thread[];
 }
 
-export interface WhatIfContradiction {
-  entity_name: string;
-  attribute_key: string;
-  existing_value: string;
-  hypothetical_value: string;
-  type: string;
-}
-
-export interface CharacterImpact {
-  entity_name: string;
-  impact_type: "positive" | "negative" | "neutral";
-  description: string;
-}
-
 export interface WhatIfResult {
-  contradictions: WhatIfContradiction[];
-  character_impacts: CharacterImpact[];
+  contradictions: Array<{
+    entity_name: string;
+    attribute_key: string;
+    existing_value: string;
+    hypothetical_value: string;
+    type: string;
+  }>;
+  character_impacts: Array<{
+    entity_name: string;
+    impact_type: "positive" | "negative" | "neutral";
+    description: string;
+  }>;
   risk_level: "high" | "medium" | "low";
 }
 

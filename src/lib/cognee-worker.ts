@@ -25,7 +25,6 @@ const ROUTES: Record<string, RouteDef> = {
   annotation_feedback: { method: "POST", path: "/api/annotation-feedback" },
   reader_note: { method: "POST", path: "/api/reader-note" },
   list_reader_notes: { method: "GET", path: "/api/reader-notes" },
-  reader_summary: { method: "GET", path: "/api/reader-summary" },
 };
 
 async function httpCommand(command: string, payload: Record<string, unknown>): Promise<unknown> {
