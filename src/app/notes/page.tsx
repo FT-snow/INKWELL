@@ -120,10 +120,10 @@ export default function NotesPage() {
           </form>
 
           {result && (
-            <div className={`mb-8 border-l-4 ${classificationMeta[result.classification].border} border-border p-4`}>
+            <div className={`mb-8 border-l-4 ${(classificationMeta[result.classification]?.border) ?? "border-border"} border-border p-4`}>
               <div className="flex items-center gap-2 mb-2">
-                <span className={classificationMeta[result.classification].text}>
-                  {classificationMeta[result.classification].icon} {classificationMeta[result.classification].label}
+                <span className={(classificationMeta[result.classification]?.text) ?? "text-muted"}>
+                  {classificationMeta[result.classification]?.icon ?? "?"} {classificationMeta[result.classification]?.label ?? result.classification}
                 </span>
               </div>
               <p className="font-mono text-xs text-muted">{result.response}</p>
@@ -153,7 +153,7 @@ export default function NotesPage() {
               <h2 className="font-mono text-xs text-muted tracking-widest uppercase mb-4">Previous Notes</h2>
               <div className="space-y-3">
                 {notes.map((note, i) => {
-                  const meta = classificationMeta[note.classification];
+                  const meta = classificationMeta[note.classification] ?? { border: "border-border", text: "text-muted", label: note.classification, icon: "?" };
                   return (
                     <div key={i} className={`border-l-4 ${meta.border} border-border p-4`}>
                       <div className="flex items-center justify-between mb-1">

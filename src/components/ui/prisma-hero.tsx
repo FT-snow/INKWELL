@@ -1,25 +1,23 @@
 "use client";
 
-import { motion, useInView } from "framer-motion";
+import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import StorySelector from "@/components/story-selector";
 import { NAV_ITEMS } from "@/lib/nav-data";
 
-function WordsPullUp({ text, className, showAsterisk, style }: {
-  text: string; className?: string; showAsterisk?: boolean; style?: React.CSSProperties;
+function WordsPullUp({ text, className, style }: {
+  text: string; className?: string; style?: React.CSSProperties;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const isInView = useInView(ref, { once: true });
   const words = text.split(" ");
   return (
-    <div ref={ref} className={`inline-flex flex-wrap ${className ?? ""}`} style={style}>
+    <div className={`inline-flex flex-wrap ${className ?? ""}`} style={style}>
       {words.map((word, i) => (
         <motion.span
           key={i}
           initial={{ y: 20, opacity: 0 }}
-          animate={isInView ? { y: 0, opacity: 1 } : {}}
+          animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.6, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
           className="inline-block"
           style={{ marginRight: i === words.length - 1 ? 0 : "0.25em" }}

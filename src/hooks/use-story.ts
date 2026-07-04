@@ -20,7 +20,7 @@ export function useIngest() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chapter_id, raw_text, title, author, story_name }),
       });
-      if (!res.ok) throw new Error((await res.json()).detail || "Ingestion failed");
+      if (!res.ok) throw new Error((await res.json()).error || "Ingestion failed");
       const data = await res.json();
       setReview(data);
     } catch (e) {
@@ -48,7 +48,7 @@ export function useQuery() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, story_name }),
       });
-      if (!res.ok) throw new Error((await res.json()).detail || "Query failed");
+      if (!res.ok) throw new Error((await res.json()).error || "Query failed");
       const data = await res.json();
       setAnswer(data.answer || "No answer found.");
     } catch (e) {
@@ -91,21 +91,26 @@ export function useWhatIf() {
 
 export function useArchive() {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const archive = useCallback(async (type: "thread" | "entity", name: string, story_name?: string) => {
     setLoading(true);
+    setError(null);
     try {
-      await fetch(API.archive, {
+      const res = await fetch(API.archive, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, name, story_name }),
       });
+      if (!res.ok) throw new Error((await res.json()).error || "Archive failed");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unknown error");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  return { archive, loading };
+  return { archive, loading, error };
 }
 
 export function useQueryAuthor() {

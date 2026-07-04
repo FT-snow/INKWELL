@@ -36,11 +36,13 @@ export default function QueryPage() {
   const [chapterId, setChapterId] = useState("");
   const [hypothetical, setHypothetical] = useState("");
   const [chapters, setChapters] = useState<{ chapter_id: number; title?: string }[]>([]);
+  const [chaptersError, setChaptersError] = useState<string | null>(null);
   const { analyze, loading: whatIfLoading, result, error: whatIfError } = useWhatIf();
 
   useEffect(() => {
+    setChaptersError(null);
     fetch(`/api/history?story_name=${encodeURIComponent(currentStory)}`)
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error("Failed to load chapters"); return r.json(); })
       .then((data) => {
         const seen = new Set<number>();
         const chs = (data.chapters || []).filter((c: { chapter_id: number }) => {
@@ -51,7 +53,7 @@ export default function QueryPage() {
         setChapters(chs);
         if (chs.length > 0) setChapterId(String(chs[0].chapter_id));
       })
-      .catch(() => {});
+      .catch((e) => setChaptersError(e instanceof Error ? e.message : "Unknown error"));
   }, [currentStory]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -234,6 +236,9 @@ export default function QueryPage() {
         <>
           <form onSubmit={handleWhatIfSubmit} className="space-y-5">
             <div className="flex gap-4">
+              {chaptersError ? (
+                <p className="font-mono text-xs text-muted">{chaptersError}</p>
+              ) : (
               <select
                 value={chapterId}
                 onChange={(e) => setChapterId(e.target.value)}
@@ -245,6 +250,7 @@ export default function QueryPage() {
                   </option>
                 ))}
               </select>
+              )}
             </div>
 
             <textarea

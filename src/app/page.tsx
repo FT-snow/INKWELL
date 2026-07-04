@@ -2,7 +2,7 @@ import Hero from "@/components/ui/prisma-hero";
 
 export default function Home() {
   return (
-    <div className="h-screen overflow-hidden">
+    <div className="min-h-screen">
       <Hero />
       <footer className="border-t border-border">
         <div className="mx-auto max-w-5xl px-6 py-6">
