@@ -76,7 +76,7 @@ export default function Hero() {
                 Powered by Cognee
               </p>
             </div>
-            <div className="col-span-12 flex flex-col gap-5 pb-4 lg:col-span-4 lg:pb-8">
+            <div className="col-span-12 flex flex-col gap-5 lg:col-span-4">
               <motion.p
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
