@@ -68,11 +68,11 @@ export default function Hero() {
 
         <div className="absolute bottom-0 left-0 right-0 px-6 pb-6 md:px-12 md:pb-10">
           <div className="grid grid-cols-12 items-end gap-4">
-            <div className="col-span-12 lg:col-span-8">
-              <h1 className="font-sans font-medium leading-[0.85] tracking-[-0.06em] text-[22vw] sm:text-[20vw] md:text-[18vw] lg:text-[15vw] xl:text-[14vw] text-[#E1E0CC]">
+            <div className="col-span-12 lg:col-span-8 flex flex-col items-start">
+              <h1 className="font-sans font-medium leading-[0.85] tracking-[-0.04em] text-[22vw] sm:text-[20vw] md:text-[18vw] lg:text-[15vw] xl:text-[14vw] text-[#E1E0CC]">
                 <WordsPullUp text="INKWELL" />
               </h1>
-              <p className="font-mono text-[10px] sm:text-xs tracking-[0.3em] text-primary/40 mt-2">
+              <p className="font-mono text-[10px] sm:text-xs tracking-[0.15em] text-primary/40 mt-2 ml-0.5">
                 Powered by Cognee
               </p>
             </div>
