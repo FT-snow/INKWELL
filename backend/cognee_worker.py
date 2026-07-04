@@ -195,7 +195,8 @@ async def handle_query(data: dict) -> dict:
     question = data["question"]
     story_name = data.get("story_name", STORY_DATASET)
 
-    # Try Cognee's vector recall first
+    # Gather context from Cognee recall (best-effort)
+    recall_context = ""
     try:
         results = await cognee.recall(
             query_text=question,
@@ -208,11 +209,11 @@ async def handle_query(data: dict) -> dict:
             if txt:
                 parts.append(str(txt))
         if parts:
-            return {"answer": "\n\n".join(parts[:5])}
+            recall_context = "\n\n".join(parts[:5])
     except Exception:
         pass
 
-    # Fallback: search history JSON entities + chapters
+    # Gather context from JSON history entities + chapters
     history = load_history()
     if story_name:
         entities = [e for e in history.get("entities", []) if e.get("story_name") == story_name]
@@ -238,10 +239,12 @@ async def handle_query(data: dict) -> dict:
         for t in threads[:10]
     ) if threads else "None found."
 
+    recall_section = f"\nRECALL RESULTS:\n{recall_context}\n" if recall_context else ""
+
     prompt = f"""You are a literary analysis assistant. Answer the question based on the provided story data.
 
 STORY: {story_name}
-
+{recall_section}
 ENTITIES:
 {entity_summary}
 
