@@ -44,12 +44,18 @@ from schemas import Chapter, Thread, Contradiction, Entity, EntityAttribute, Aut
 
 
 STORY_DATASET = "inkwell"
-HISTORY_PATH = os.environ.get(
-    "HISTORY_PATH",
-    os.path.join(os.path.dirname(__file__), ".inkwell_history.json"),
-)
-SEED_DATA_SCRIPT = os.path.join(os.path.dirname(__file__), "seed_data.py")
-
+_default_history = os.path.join(os.path.dirname(__file__), ".inkwell_history.json")
+_custom_path = os.environ.get("HISTORY_PATH")
+if _custom_path:
+    _parent = os.path.dirname(_custom_path)
+    if not _parent or (_parent and not os.access(_parent, os.W_OK)):
+        import warnings
+        warnings.warn(f"HISTORY_PATH={_custom_path} not writable, falling back to {_default_history}")
+        HISTORY_PATH = _default_history
+    else:
+        HISTORY_PATH = _custom_path
+else:
+    HISTORY_PATH = _default_history
 
 def load_history() -> dict:
     if os.path.exists(HISTORY_PATH):
@@ -68,7 +74,7 @@ def save_history(data: dict):
 
 def maybe_seed_demo_history():
     auto_seed = os.environ.get("SEED_DEMO_DATA", "true").lower() in ("1", "true", "yes")
-    if not auto_seed or not os.path.exists(SEED_DATA_SCRIPT):
+    if not auto_seed:
         return
 
     history = load_history()
@@ -85,8 +91,10 @@ def maybe_seed_demo_history():
         return
 
     try:
-        subprocess.run([sys.executable, SEED_DATA_SCRIPT], check=True)
-    except subprocess.CalledProcessError as exc:
+        from seed_data import h, save
+        save(h, HISTORY_PATH)
+        print(f"[seed] demo data seeded to {HISTORY_PATH}")
+    except Exception as exc:
         print(f"[seed] failed: {exc}", file=sys.stderr)
 
 

@@ -7,25 +7,26 @@ so every section of the INKWELL UI showcases its capabilities.
 import json, os, uuid
 from datetime import datetime
 
-HISTORY_PATH = os.environ.get("HISTORY_PATH", os.path.join(os.path.dirname(__file__), ".inkwell_history.json"))
+DEFAULT_HISTORY_PATH = os.path.join(os.path.dirname(__file__), ".inkwell_history.json")
 
-def load():
-    if os.path.exists(HISTORY_PATH):
-        with open(HISTORY_PATH) as f:
+def load(history_path):
+    if os.path.exists(history_path):
+        with open(history_path) as f:
             return json.load(f)
     return {"chapters": [], "entities": [], "threads": [], "annotations": [], "downweighted_keys": [], "contradictions": [], "reader_notes": [], "stories": []}
 
-def save(data):
-    history_dir = os.path.dirname(HISTORY_PATH)
+def save(data, history_path):
+    history_dir = os.path.dirname(history_path)
     if history_dir:
         os.makedirs(history_dir, exist_ok=True)
-    with open(HISTORY_PATH, "w") as f:
+    with open(history_path, "w") as f:
         json.dump(data, f, indent=2, default=str)
 
 def now():
     return datetime.now().isoformat()
 
-h = load()
+_history_path = os.environ.get("HISTORY_PATH", DEFAULT_HISTORY_PATH)
+h = load(_history_path)
 
 h["stories"] = ["GOT", "inkwell"]
 
@@ -432,7 +433,8 @@ inkwell_chapters = [
 h.setdefault("chapters", []).extend(inkwell_chapters)
 
 # ============================================================
-# SAVE
+# SAVE (only when run directly, not on import)
 # ============================================================
-save(h)
-print(f"Seeded {len(h['chapters'])} chapters, {len(h['entities'])} entities, {len(h['threads'])} threads, {len(h['contradictions'])} contradictions, {len(h['annotations'])} annotations, {len(h['reader_notes'])} reader_notes across {len(h['stories'])} stories")
+if __name__ == "__main__":
+    save(h, _history_path)
+    print(f"Seeded {len(h['chapters'])} chapters, {len(h['entities'])} entities, {len(h['threads'])} threads, {len(h['contradictions'])} contradictions, {len(h['annotations'])} annotations, {len(h['reader_notes'])} reader_notes across {len(h['stories'])} stories")
