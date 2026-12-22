@@ -1,112 +1,86 @@
-"use client";
+import { plural } from "@/lib/format";
+import type { Chapter, Thread } from "@/lib/types";
 
-import type { Thread, Chapter } from "@/lib/types";
+const STATUS_ORDER = { open: 0, resolved: 1, archived: 2 };
 
-export default function TimelineView({
-  threads,
-  chapters,
-}: {
-  threads: Thread[];
-  chapters: Chapter[];
-}) {
-  const maxChapter = Math.max(...chapters.map((c) => c.chapter_id), 0);
-  if (maxChapter === 0) return null;
+export default function TimelineView({ threads, chapters }: { threads: Thread[]; chapters: Chapter[] }) {
+  if (threads.length === 0) {
+    return <p className="text-base text-muted">No plot threads on record yet. Inkwell looks for them each time you add a chapter.</p>;
+  }
 
-  const colWidth = 72;
-  const labelWidth = 220;
-  const rowHeight = 40;
-  const chapterNumbers = Array.from({ length: maxChapter }, (_, i) => i + 1);
+  const columns = [...new Set([
+    ...chapters.map((c) => c.chapter_id),
+    ...threads.flatMap((t) => [t.chapter_introduced, t.last_touched]),
+  ])].sort((a, b) => a - b);
+  const last = columns[columns.length - 1];
+  const titles = new Map(chapters.map((c) => [c.chapter_id, c.title]));
+  const quietFor = (t: Thread) => columns.filter((c) => c > t.last_touched).length;
+
+  const sorted = [...threads].sort((a, b) =>
+    (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) || b.urgency_score - a.urgency_score);
+  const open = sorted.filter((t) => t.status === "open");
+  const quietest = [...open].sort((a, b) => quietFor(b) - quietFor(a))[0];
+
+  const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(2.75rem, 1fr))` };
+  const row = "md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-6";
 
   return (
-    <div className="overflow-x-auto border border-border">
-      <div style={{ minWidth: labelWidth + maxChapter * colWidth }}>
-        <div className="flex border-b border-border">
-          <div
-            style={{ width: labelWidth, minHeight: rowHeight }}
-            className="shrink-0 flex items-center px-3 font-mono text-[10px] text-muted uppercase tracking-wider"
-          >
-            Thread
-          </div>
-          <div className="flex">
-            {chapterNumbers.map((ch) => (
-              <div
-                key={ch}
-                style={{ width: colWidth, minHeight: rowHeight }}
-                className="shrink-0 flex items-center justify-center font-mono text-[10px] text-muted"
-              >
-                {ch}
-              </div>
-            ))}
-          </div>
-        </div>
+    <div>
+      <h2 className="text-2xl font-semibold tracking-[-0.01em]">{plural(open.length, "open thread")}</h2>
+      {quietest && quietFor(quietest) > 0 && (
+        <p className="mt-1 max-w-[70ch] text-base text-muted">
+          Quiet the longest: “{quietest.description}”, not touched since chapter {quietest.last_touched}.
+        </p>
+      )}
+      <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-ui text-muted">
+        <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-6 rounded-sm bg-ember" />Open, urgent</li>
+        <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-6 rounded-sm bg-ember/45" />Open</li>
+        <li className="flex items-center gap-2"><span aria-hidden className="w-6 border-t-2 border-dashed border-ember/70" />Not touched since</li>
+        <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-6 rounded-sm border border-control" />Resolved or archived</li>
+      </ul>
 
-        {threads.map((thread, idx) => {
-          const startCol = thread.chapter_introduced - 1;
-          const solidEndCol = thread.last_touched - 1;
-          const solidWidth = (solidEndCol - startCol + 1) * colWidth;
-          const isOpen = thread.status === "open";
-          const hasDashed = isOpen && thread.last_touched < maxChapter;
-
-          return (
-            <div
-              key={idx}
-              className="flex border-b border-border/50 group"
-              title={`${thread.description}\nStatus: ${thread.status}\nUrgency: ${(thread.urgency_score * 100).toFixed(0)}%`}
-            >
-              <div
-                style={{ width: labelWidth, height: rowHeight }}
-                className="shrink-0 flex items-center px-3 font-mono text-[11px] text-muted truncate"
-              >
-                {thread.description}
-              </div>
-              <div className="flex-1 relative" style={{ height: rowHeight }}>
-                {chapterNumbers.map((ch, i) => (
-                  <div
-                    key={i}
-                    style={{ width: colWidth, left: i * colWidth }}
-                    className="absolute top-0 bottom-0 border-r border-border/20"
-                  />
-                ))}
-                <div
-                  className="absolute top-1/2 -translate-y-1/2 h-6 flex items-center px-2"
-                  style={{
-                    left: startCol * colWidth,
-                    width: solidWidth,
-                    backgroundColor:
-                      thread.urgency_score > 0.7
-                        ? "rgba(220, 80, 80, 0.5)"
-                        : thread.urgency_score > 0.4
-                          ? "rgba(200, 180, 60, 0.4)"
-                          : "rgba(225, 224, 204, 0.1)",
-                  }}
-                >
-                  <span
-                    className="font-mono text-[10px] truncate"
-                    style={{
-                      color:
-                        thread.urgency_score > 0.4
-                          ? "#0a0a0a"
-                          : "#e1e0cc",
-                    }}
-                  >
-                    {thread.description}
-                  </span>
-                </div>
-                {hasDashed && (
-                  <div
-                    className="absolute top-1/2 -translate-y-1/2 pointer-events-none"
-                    style={{
-                      left: thread.last_touched * colWidth,
-                      width: (maxChapter - thread.last_touched) * colWidth,
-                      height: 0,
-                      borderTop: "1px dashed rgba(225,224,204,0.2)",
-                    }}
-                  />
-                )}
-              </div>
+      <div className="mt-6 overflow-x-auto" tabIndex={0} role="group" aria-label="Threads by chapter">
+        <div style={{ minWidth: `calc(${columns.length} * 2.75rem)` }}>
+          <div className={`${row} border-b border-line pb-2 text-ui text-muted`}>
+            <span className="hidden md:block">Thread</span>
+            <div className="grid" style={grid}>
+              {columns.map((c) => (
+                <span key={c} title={titles.get(c) ?? undefined} className="px-1 tabular-nums">
+                  <span className="sr-only">Chapter </span>
+                  <span aria-hidden className="hidden lg:inline">Ch. </span>
+                  {c}
+                </span>
+              ))}
             </div>
-          );
-        })}
+          </div>
+          <ul>
+            {sorted.map((t) => {
+              const start = columns.indexOf(t.chapter_introduced);
+              const end = columns.indexOf(t.last_touched);
+              const isOpen = t.status === "open";
+              return (
+                <li key={t.description} className={`${row} items-center border-b border-line py-3`}>
+                  <div className="sticky left-0 mb-2 max-w-[calc(100vw-2rem)] md:static md:mb-0">
+                    <p className={`text-base ${isOpen ? "" : "text-muted"}`}>{t.description}</p>
+                    <p className="text-meta text-muted">
+                      {isOpen ? `Open since chapter ${t.chapter_introduced}` : t.status === "resolved" ? `Resolved in chapter ${t.last_touched}` : "Archived"}
+                      {isOpen && t.last_touched < last && `, last touched in chapter ${t.last_touched}`}
+                    </p>
+                  </div>
+                  <div aria-hidden className="grid h-5 items-center" style={grid}>
+                    <span
+                      className={`row-start-1 mr-1 h-5 rounded-sm ${isOpen ? (t.urgency_score > 0.7 ? "bg-ember" : "bg-ember/45") : "border border-control"}`}
+                      style={{ gridColumn: `${start + 1} / ${Math.max(end, start) + 2}` }}
+                    />
+                    {isOpen && end < columns.length - 1 && (
+                      <span className="row-start-1 border-t-2 border-dashed border-ember/70" style={{ gridColumn: `${end + 2} / -1` }} />
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </div>
     </div>
   );

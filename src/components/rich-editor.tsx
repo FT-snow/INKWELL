@@ -1,113 +1,114 @@
 "use client";
 
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough,
   Heading1, Heading2, Heading3,
-  List, ListOrdered, Quote, Undo, Redo,
+  List, ListOrdered, Quote, Undo, Redo, type LucideIcon,
 } from "lucide-react";
-import { useEffect } from "react";
 
-function ToolBtn({ onClick, active, children }: {
-  onClick: () => void; active?: boolean; children: React.ReactNode;
-}) {
+type Tool = { label: string; icon: LucideIcon; run: (e: Editor) => void; active?: (e: Editor) => boolean; enabled?: (e: Editor) => boolean };
+
+const heading = (level: 1 | 2 | 3, icon: LucideIcon): Tool => ({
+  label: `Heading ${level}`,
+  icon,
+  run: (e) => e.chain().focus().toggleHeading({ level }).run(),
+  active: (e) => e.isActive("heading", { level }),
+});
+
+const TOOLS: Tool[][] = [
+  [
+    { label: "Bold", icon: Bold, run: (e) => e.chain().focus().toggleBold().run(), active: (e) => e.isActive("bold") },
+    { label: "Italic", icon: Italic, run: (e) => e.chain().focus().toggleItalic().run(), active: (e) => e.isActive("italic") },
+    { label: "Underline", icon: UnderlineIcon, run: (e) => e.chain().focus().toggleUnderline().run(), active: (e) => e.isActive("underline") },
+    { label: "Strikethrough", icon: Strikethrough, run: (e) => e.chain().focus().toggleStrike().run(), active: (e) => e.isActive("strike") },
+  ],
+  [heading(1, Heading1), heading(2, Heading2), heading(3, Heading3)],
+  [
+    { label: "Bulleted list", icon: List, run: (e) => e.chain().focus().toggleBulletList().run(), active: (e) => e.isActive("bulletList") },
+    { label: "Numbered list", icon: ListOrdered, run: (e) => e.chain().focus().toggleOrderedList().run(), active: (e) => e.isActive("orderedList") },
+    { label: "Quote", icon: Quote, run: (e) => e.chain().focus().toggleBlockquote().run(), active: (e) => e.isActive("blockquote") },
+  ],
+  [
+    { label: "Undo", icon: Undo, run: (e) => e.chain().focus().undo().run(), enabled: (e) => e.can().undo() },
+    { label: "Redo", icon: Redo, run: (e) => e.chain().focus().redo().run(), enabled: (e) => e.can().redo() },
+  ],
+];
+
+function Toolbar({ editor }: { editor: Editor }) {
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      TOOLS.flat().map((tool) => (tool.active?.(e) ? "active" : tool.enabled && !tool.enabled(e) ? "disabled" : "")),
+  });
+  const flat = TOOLS.flat();
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`p-1.5 rounded transition-colors ${
-        active
-          ? "bg-foreground text-background"
-          : "text-muted hover:text-foreground hover:bg-card-hover"
-      }`}
-    >
-      {children}
-    </button>
+    <div role="group" aria-label="Formatting" className="flex flex-wrap items-center gap-x-3 border-y border-paper-line py-1">
+      {TOOLS.map((group, g) => (
+        <div key={g} className="flex">
+          {group.map((tool) => {
+            const status = state[flat.indexOf(tool)];
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.label}
+                type="button"
+                title={tool.label}
+                aria-label={tool.label}
+                aria-pressed={tool.active ? status === "active" : undefined}
+                disabled={status === "disabled"}
+                onClick={() => tool.run(editor)}
+                className="flex size-10 items-center justify-center rounded-control text-ink transition-colors hover:bg-paper-line disabled:text-ink-muted/60 disabled:hover:bg-transparent aria-pressed:bg-ink aria-pressed:text-paper"
+              >
+                <Icon aria-hidden size={18} />
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
   );
 }
 
-export default function RichEditor({ value, onChange, placeholder }: {
-  value: string; onChange: (html: string) => void; placeholder?: string;
+export default function RichEditor({
+  value,
+  onChange,
+  placeholder = "",
+  labelledBy,
+}: {
+  value: string;
+  onChange: (html: string, text: string) => void;
+  placeholder?: string;
+  labelledBy: string;
 }) {
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-      }),
-      Underline,
-    ],
-    content: value || "",
-    onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
-    },
+    immediatelyRender: true,
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] }, underline: false }), Underline],
+    content: value,
+    onUpdate: ({ editor }) => onChange(editor.getHTML(), editor.getText({ blockSeparator: "\n\n" })),
     editorProps: {
-      attributes: {
-        class:
-          "min-h-[320px] px-4 py-3 font-mono text-sm text-foreground focus:outline-none",
-      },
+      attributes: ({ doc }) => ({
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-labelledby": labelledBy,
+        "data-empty": String(doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && doc.firstChild.content.size === 0),
+      }),
     },
   });
-
-  useEffect(() => {
-    if (editor && value !== editor.getHTML()) {
-      editor.commands.setContent(value || "", { emitUpdate: false });
-    }
-  }, [editor, value]);
 
   if (!editor) return null;
 
   return (
-    <div className="border border-border">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-border px-3 py-2">
-        <ToolBtn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")}>
-          <Bold size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")}>
-          <Italic size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")}>
-          <UnderlineIcon size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive("strike")}>
-          <Strikethrough size={15} />
-        </ToolBtn>
-
-        <span className="mx-1 h-5 w-px bg-border" />
-
-        <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive("heading", { level: 1 })}>
-          <Heading1 size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })}>
-          <Heading2 size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} active={editor.isActive("heading", { level: 3 })}>
-          <Heading3 size={15} />
-        </ToolBtn>
-
-        <span className="mx-1 h-5 w-px bg-border" />
-
-        <ToolBtn onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive("bulletList")}>
-          <List size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive("orderedList")}>
-          <ListOrdered size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive("blockquote")}>
-          <Quote size={15} />
-        </ToolBtn>
-
-        <span className="mx-1 h-5 w-px bg-border" />
-
-        <ToolBtn onClick={() => editor.chain().focus().undo().run()}>
-          <Undo size={15} />
-        </ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().redo().run()}>
-          <Redo size={15} />
-        </ToolBtn>
-      </div>
-      <EditorContent editor={editor} />
+    <div>
+      <Toolbar editor={editor} />
+      <EditorContent
+        editor={editor}
+        className="manuscript pt-6"
+        style={{ "--manuscript-placeholder": JSON.stringify(placeholder) } as React.CSSProperties}
+      />
     </div>
   );
 }

@@ -1,178 +1,158 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import type { ReviewSummary } from "@/lib/types";
-import { useArchive, useAnnotation } from "@/hooks/use-story";
-import AnnotationForm from "@/components/annotation-form";
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import Annotations from "@/components/annotations";
+import ContradictionCard from "@/components/contradiction-card";
+import { ErrorNotice } from "@/components/status";
+import { useArchive } from "@/hooks/use-story";
+import { plural } from "@/lib/format";
+import { suggestQuestions } from "@/lib/questions";
+import type { Entity, ReviewSummary, Thread } from "@/lib/types";
 
-function AnnotationList({ targetType, targetId, contradictions }: { targetType: string; targetId: string; contradictions?: boolean }) {
-  const { annotations, listAnnotations, updateAnnotationStatus, markContradictionResolved } = useAnnotation();
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (open) listAnnotations(targetType, targetId);
-  }, [open, targetType, targetId, listAnnotations]);
-
-  const filtered = annotations.filter((a) => a.target_type === targetType && a.target_id === targetId);
-
+function ThreadItem({ thread, archivable, story }: { thread: Thread; archivable?: boolean; story: string }) {
+  const { archive, archived, loading, error } = useArchive();
   return (
-    <div>
-      <button
-        onClick={() => setOpen(!open)}
-        className="font-mono text-[10px] text-muted hover:text-foreground tracking-wider uppercase transition-colors"
-      >
-        {open ? "Hide annotations" : `Annotate (${filtered.length})`}
-      </button>
-
-      {open && (
-        <div className="mt-3 space-y-2">
-          {filtered.map((a) => (
-            <div key={a.id} className="border-l-2 border-[rgba(139,211,173,0.4)] pl-3 py-1">
-              <p className="font-mono text-[10px] text-muted">
-                {a.author_id} &middot; {new Date(a.created_at).toLocaleDateString()}
-              </p>
-              <p className="font-mono text-xs text-foreground mt-0.5">{a.text}</p>
-              <div className="flex items-center gap-2 mt-1">
-                <span className={`font-mono text-[9px] uppercase tracking-wider ${a.status === "open" ? "text-[rgba(225,224,204,0.5)]" : "text-[rgba(139,211,173,0.6)]"}`}>
-                  {a.status}
-                </span>
-                {a.status === "open" && (
-                  <button
-                    onClick={() => updateAnnotationStatus(a.id, "addressed")}
-                    className="font-mono text-[9px] text-muted hover:text-foreground uppercase tracking-wider transition-colors"
-                  >
-                    Mark addressed
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-          {contradictions && (
-            <button
-              onClick={() => markContradictionResolved(targetId, "human-reviewer")}
-              className="font-mono text-[9px] text-[rgba(139,211,173,0.6)] hover:text-foreground uppercase tracking-wider transition-colors"
-            >
-              Mark as resolved (not an error)
-            </button>
-          )}
-          <AnnotationForm targetType={targetType} targetId={targetId} onClose={() => setOpen(false)} />
-        </div>
+    <li className="rounded-panel bg-surface px-5 pb-2 pt-4">
+      <p className="text-base font-medium">{thread.description}</p>
+      {thread.chapter_introduced !== thread.last_touched && (
+        <p className="text-ui text-muted">
+          Opened in chapter {thread.chapter_introduced}, last touched in chapter {thread.last_touched}
+        </p>
       )}
-    </div>
+      <div className="flex flex-wrap items-start gap-x-6">
+        {archivable &&
+          (archived ? (
+            <p role="status" className="flex min-h-11 items-center text-muted">Archived</p>
+          ) : (
+            <button type="button" disabled={loading} onClick={() => archive("thread", thread.description, story)} className="btn-text">
+              {loading ? "Archiving…" : "Archive"}
+            </button>
+          ))}
+        <div className="min-w-0 has-[form]:w-full">
+          <Annotations targetType="thread" targetId={thread.description} />
+        </div>
+      </div>
+      {error && <div className="pb-3"><ErrorNotice error={error}>The thread wasn&apos;t archived.</ErrorNotice></div>}
+    </li>
   );
 }
 
-export default function ReviewPanel({ review }: { review: ReviewSummary }) {
-  const { archive } = useArchive();
+const TYPE_LABEL: Record<Entity["type"], string> = { character: "Characters", location: "Places", object: "Objects", rule: "Rules" };
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-10">
+      <h2 className="mb-4 text-section font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function ReviewPanel({ review, story, onNext }: { review: ReviewSummary; story: string; onNext: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const isNew = new Set(review.new_threads.map((t) => t.description));
+  const waiting = review.stale_threads.filter((t) => !isNew.has(t.description));
+  const questions = suggestQuestions(review.new_entities, [...review.new_threads, ...waiting]);
+  const found = [
+    plural(review.contradictions.length, "contradiction"),
+    plural(review.new_threads.length, "new thread"),
+    plural(review.new_entities.length, "character, place or object", "characters, places and objects"),
+  ];
 
   return (
-    <div className="mt-12 space-y-10 border-t border-border pt-10">
-      <p className="font-mono text-xs text-muted tracking-widest uppercase">
-        Review — Chapter {review.chapter_id}
-      </p>
-
-      {review.contradictions.length > 0 && (
+    <div>
+      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[1fr_24rem]">
         <div>
-          <p className="font-mono text-xs text-muted mb-4">Contradictions</p>
-          <div className="space-y-4">
-            {review.contradictions.map((c, i) => (
-              <div key={i} className="border border-border p-5">
-                <div className="flex items-center gap-3 mb-2">
-                  <span className="font-mono text-[10px] text-muted tracking-wider uppercase">
-                    {c.confidence >= 0.7 ? "High" : "Medium"} confidence
-                  </span>
-                  <span className="font-mono text-[10px] text-muted">
-                    Ch.{c.previous_chapter} &rarr; Ch.{c.new_chapter}
-                  </span>
-                </div>
-                <p className="font-mono text-sm">
-                  <span className="text-foreground">{c.entity_name}</span>
-                  <span className="text-muted"> &middot; {c.attribute_key}: </span>
-                  <span className="line-through text-muted">{String(c.previous_value)}</span>
-                  <span className="text-muted"> &rarr; </span>
-                  <span>{String(c.new_value)}</span>
-                </p>
-                <p className="mt-2 font-mono text-xs text-muted">{c.justification}</p>
-                <div className="mt-3">
-                  <AnnotationList targetType="contradiction" targetId={`${c.entity_name}:${c.attribute_key}`} contradictions />
-                </div>
-              </div>
-            ))}
-          </div>
+          <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-[-0.01em] outline-none">
+            Chapter {review.chapter_id} is in memory
+          </h2>
+          <p className="mt-2 text-base text-muted">
+            Inkwell found {found[0]}, {found[1]} and {found[2]}.
+          </p>
+          <button type="button" onClick={onNext} className="btn btn-secondary mt-5">
+            Write the next chapter
+          </button>
         </div>
-      )}
-
-      {review.stale_threads.length > 0 && (
-        <div>
-          <p className="font-mono text-xs text-muted mb-4">Stale threads</p>
-          <div className="space-y-3">
-            {review.stale_threads.map((t, i) => (
-              <div key={i} className="flex items-center justify-between border border-border p-5">
-                <div>
-                  <p className="font-mono text-sm">{t.description}</p>
-                  <p className="font-mono text-xs text-muted mt-1">
-                    Ch.{t.chapter_introduced} &middot; last touched Ch.{t.last_touched}
-                  </p>
-                  <div className="mt-2">
-                    <AnnotationList targetType="thread" targetId={t.description} />
-                  </div>
-                </div>
-                <button
-                  onClick={() => archive("thread", t.description)}
-                  className="font-mono text-[10px] text-muted hover:text-foreground tracking-wider uppercase transition-colors"
+        <div className="rounded-panel bg-paper p-5 text-ink" data-paper>
+          <h3 className="text-section font-semibold">Ask about it</h3>
+          <ul className="mt-1">
+            {questions.map((q) => (
+              <li key={q}>
+                <Link
+                  href={`/query?q=${encodeURIComponent(q)}`}
+                  className="flex min-h-11 items-center py-1 font-serif text-base underline decoration-paper-line underline-offset-4 hover:decoration-ink"
                 >
-                  Archive
-                </button>
-              </div>
+                  {q}
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
-      )}
+      </div>
+
+      <Section title="Contradictions">
+        {review.contradictions.length > 0 ? (
+          <ul className="grid gap-3">
+            {review.contradictions.map((c, i) => <ContradictionCard key={i} item={c} />)}
+          </ul>
+        ) : (
+          <p className="text-base text-muted">Nothing in this chapter contradicts what came before.</p>
+        )}
+      </Section>
 
       {review.new_threads.length > 0 && (
-        <div>
-          <p className="font-mono text-xs text-muted mb-4">New threads</p>
-          <div className="space-y-3">
-            {review.new_threads.map((t, i) => (
-              <div key={i} className="border border-border p-5">
-                <p className="font-mono text-sm">{t.description}</p>
-                <div className="mt-2">
-                  <AnnotationList targetType="thread" targetId={t.description} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <Section title="Threads this chapter opens">
+          <ul className="grid items-start gap-3 md:grid-cols-2">
+            {review.new_threads.map((t) => <ThreadItem key={t.description} thread={t} story={story} />)}
+          </ul>
+        </Section>
+      )}
+
+      {waiting.length > 0 && (
+        <Section title="Earlier threads still open">
+          <ul className="grid items-start gap-3 md:grid-cols-2">
+            {waiting.map((t) => <ThreadItem key={t.description} thread={t} story={story} archivable />)}
+          </ul>
+        </Section>
       )}
 
       {review.resolved_threads.length > 0 && (
-        <div>
-          <p className="font-mono text-xs text-muted mb-4">Resolved</p>
-          <div className="space-y-3">
-            {review.resolved_threads.map((t, i) => (
-              <div key={i} className="border border-border p-5">
-                <p className="font-mono text-sm text-muted line-through">{t.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+        <Section title="Resolved threads">
+          <ul className="space-y-2 text-base text-muted">
+            {review.resolved_threads.map((t) => <li key={t.description}>{t.description}</li>)}
+          </ul>
+        </Section>
       )}
 
       {review.new_entities.length > 0 && (
-        <div>
-          <p className="font-mono text-xs text-muted mb-4">New entities</p>
-          <div className="flex flex-wrap gap-2">
-            {review.new_entities.map((e, i) => (
-              <div key={i} className="border border-border px-4 py-2">
-                <p className="font-mono text-sm">{e.name}</p>
-                <p className="font-mono text-[10px] text-muted">{e.type}</p>
-                <div className="mt-1">
-                  <AnnotationList targetType="entity" targetId={e.name} />
+        <Section title="Who and what appears">
+          <div className="grid items-start gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+            {(Object.keys(TYPE_LABEL) as Entity["type"][]).map((type) => {
+              const items = review.new_entities.filter((e) => e.type === type);
+              return items.length === 0 ? null : (
+                <div key={type} className="has-[form]:col-span-full">
+                  <h3 className="text-ui text-muted">{TYPE_LABEL[type]}</h3>
+                  <ul>
+                    {items.map((e) => (
+                      <li key={e.name} className="border-b border-line py-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 has-[form]:block">
+                          <span className="text-base font-medium">{e.name}</span>
+                          <Annotations targetType="entity" targetId={e.name} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-        </div>
+        </Section>
       )}
     </div>
   );

@@ -1,12 +1,15 @@
 export interface Chapter {
   chapter_id: number;
-  title: string;
+  title?: string | null;
+  author_id?: string;
+  story_name?: string;
 }
 
 export interface HistoryData {
   chapters: Chapter[];
   entities: Entity[];
   threads: Thread[];
+  contradictions: Contradiction[];
 }
 
 export interface Entity {
@@ -79,15 +82,6 @@ export interface ReaderNote {
   response: string;
 }
 
-export interface ReaderSummary {
-  total: number;
-  confirmed: number;
-  new: number;
-  misread: number;
-  total_notes?: number;
-  by_classification?: Record<string, number>;
-}
-
 export interface Annotation {
   id: string;
   target_type: "entity" | "thread" | "contradiction";
@@ -96,4 +90,13 @@ export interface Annotation {
   text: string;
   created_at: string;
   status: "open" | "addressed";
+}
+
+export interface AuthoredEntity {
+  name: string;
+  type: Entity["type"];
+  authored_attributes: Record<string, unknown>;
+  first_appearance: number;
+  last_mentioned: number;
+  status: string;
 }

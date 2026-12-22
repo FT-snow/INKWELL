@@ -1,291 +1,158 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useState } from "react";
+import { chapterSpan, plural } from "@/lib/format";
 import type { Entity, Chapter } from "@/lib/types";
 
-interface Props {
-  entities: Entity[];
-  chapters: Chapter[];
+const RADIUS = 200;
+const TYPES: { type: Entity["type"]; label: string }[] = [
+  { type: "character", label: "Characters" },
+  { type: "location", label: "Places" },
+  { type: "object", label: "Objects" },
+  { type: "rule", label: "Rules" },
+];
+
+function Shape({ type, r }: { type: Entity["type"]; r: number }) {
+  if (type === "location") return <rect x={-r * 0.9} y={-r * 0.9} width={r * 1.8} height={r * 1.8} />;
+  if (type === "object") return <polygon points={`0,${-r * 1.2} ${r * 1.2},0 0,${r * 1.2} ${-r * 1.2},0`} />;
+  if (type === "rule") {
+    const x = r * 0.95;
+    return <polygon points={`0,${-r * 1.1} ${x},${-r * 0.55} ${x},${r * 0.55} 0,${r * 1.1} ${-x},${r * 0.55} ${-x},${-r * 0.55}`} />;
+  }
+  return <circle r={r} />;
 }
 
-function circularLayout(count: number, radius: number) {
-  return Array.from({ length: count }, (_, i) => {
-    const angle = (2 * Math.PI * i) / count - Math.PI / 2;
-    return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+const overlap = (a: Entity, b: Entity) => a.first_appearance <= b.last_mentioned && b.first_appearance <= a.last_mentioned;
+
+export default function RelationshipGraph({ entities, chapters }: { entities: Entity[]; chapters: Chapter[] }) {
+  const id = useId();
+  const chapterIds = [...new Set(chapters.map((c) => c.chapter_id))].sort((a, b) => a - b);
+  const [step, setStep] = useState(chapterIds.length - 1);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+
+  const chapter = chapterIds[Math.min(step, chapterIds.length - 1)];
+  const visible = TYPES.flatMap(({ type }) => entities.filter((e) => e.type === type && e.first_appearance <= chapter));
+  const nodes = visible.map((entity, i) => {
+    const angle = (2 * Math.PI * i) / visible.length - Math.PI / 2;
+    return { entity, x: RADIUS * Math.cos(angle), y: RADIUS * Math.sin(angle), cos: Math.cos(angle), sin: Math.sin(angle) };
   });
-}
+  const focus = nodes.find((n) => n.entity.name === (hovered ?? selected));
+  const chosen = visible.find((e) => e.name === selected);
+  const together = chosen ? visible.filter((e) => e !== chosen && overlap(e, chosen)) : [];
 
-function getRadius(entity: Entity): number {
-  const span = entity.last_mentioned - entity.first_appearance + 1;
-  return 12 + Math.min(span, 8) * 4;
-}
-
-export default function RelationshipGraph({ entities, chapters }: Props) {
-  const maxChapter = Math.max(1, chapters.length);
-  const [chapter, setChapter] = useState(maxChapter);
-
-  const visibleEntities = useMemo(
-    () => entities.filter((e) => e.first_appearance <= chapter),
-    [entities, chapter],
-  );
-
-  const positions = useMemo(
-    () => circularLayout(visibleEntities.length, 220),
-    [visibleEntities.length],
-  );
-
-  const edges = useMemo(() => {
-    const result: [number, number][] = [];
-    for (let i = 0; i < visibleEntities.length; i++) {
-      for (let j = i + 1; j < visibleEntities.length; j++) {
-        const a = visibleEntities[i];
-        const b = visibleEntities[j];
-        if (a.first_appearance <= b.last_mentioned && b.first_appearance <= a.last_mentioned) {
-          result.push([i, j]);
-        }
-      }
-    }
-    return result;
-  }, [visibleEntities]);
-
-  const [hovered, setHovered] = useState<number | null>(null);
-  const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
-
-  const legend: { shape: string; label: string }[] = [
-    { shape: "circle", label: "Character" },
-    { shape: "square", label: "Location" },
-    { shape: "diamond", label: "Object" },
-    { shape: "hexagon", label: "Rule" },
-  ];
+  if (entities.length === 0) {
+    return <p className="text-base text-muted">Nobody and nothing on record yet. Inkwell looks for them each time you add a chapter.</p>;
+  }
 
   return (
-    <div>
-      <div className="flex items-center gap-4 mb-6">
-        <span className="font-mono text-xs text-muted tracking-widest uppercase shrink-0">
-          Chapter
-        </span>
-        <input
-          type="range"
-          min={1}
-          max={maxChapter}
-          value={chapter}
-          onChange={(e) => setChapter(Number(e.target.value))}
-          className="w-full accent-foreground"
-        />
-        <span className="font-mono text-xs text-foreground w-6 text-right shrink-0">
-          {chapter}
-        </span>
-        <span className="font-mono text-[10px] text-muted">
-          {visibleEntities.length} entity{visibleEntities.length !== 1 ? "ies" : "y"}
-        </span>
-      </div>
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0">
+        <h2 className="text-2xl font-semibold tracking-[-0.01em]">
+          {plural(visible.length, "name")} by chapter {chapter}
+        </h2>
+        <p className="mt-1 text-base text-muted">A line joins two names whose chapters overlap. Choose one to see its lines.</p>
 
-      <div className="relative border border-border">
-        <svg
-          viewBox="-250 -250 500 500"
-          className="w-full h-[500px]"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            setTooltipPos({
-              x: e.clientX - rect.left,
-              y: e.clientY - rect.top,
-            });
-          }}
-        >
-          {edges.map(([i, j]) => (
-            <line
-              key={`${i}-${j}`}
-              x1={positions[i].x}
-              y1={positions[i].y}
-              x2={positions[j].x}
-              y2={positions[j].y}
-              stroke="rgba(225,224,204,0.06)"
-              strokeWidth={1}
+        {chapterIds.length > 1 && (
+          <div className="mt-4 flex items-center gap-4">
+            <label htmlFor={`${id}-step`} className="shrink-0 text-ui font-medium">Up to chapter {chapter}</label>
+            <input
+              id={`${id}-step`}
+              type="range"
+              min={0}
+              max={chapterIds.length - 1}
+              value={step}
+              aria-valuetext={`Chapter ${chapter}`}
+              onChange={(e) => setStep(Number(e.target.value))}
+              className="h-11 w-full max-w-md accent-ember"
             />
-          ))}
+          </div>
+        )}
 
-          {visibleEntities.map((entity, i) => {
-            const pos = positions[i];
-            const r = getRadius(entity);
-            const isHovered = hovered === i;
-            const strokeColor = isHovered ? "#e1e0cc" : "rgba(225,224,204,0.25)";
-            const strokeW = isHovered ? 2 : 1;
-
-            const label =
-              entity.name.length > 12
-                ? entity.name.slice(0, 11) + "\u2026"
-                : entity.name;
-
-            if (entity.type === "character") {
+        <svg viewBox="-370 -250 740 500" aria-hidden className="mt-2 hidden h-auto w-full sm:block">
+          {nodes.flatMap((a, i) =>
+            nodes.slice(i + 1).filter((b) => overlap(a.entity, b.entity)).map((b) => {
+              const lit = focus === a || focus === b;
               return (
-                <g
-                  key={entity.name}
-                  transform={`translate(${pos.x},${pos.y})`}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <circle r={r} fill="#0a0a0a" stroke={strokeColor} strokeWidth={strokeW} />
-                  <text
-                    textAnchor="middle"
-                    dy=".35em"
-                    fill="#e1e0cc"
-                    fontSize={9}
-                    fontFamily="IBM Plex Mono, monospace"
-                  >
-                    {label}
-                  </text>
-                </g>
+                <line
+                  key={`${a.entity.name}|${b.entity.name}`}
+                  x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+                  className={lit ? "stroke-ember" : "stroke-line"}
+                  strokeWidth={lit ? 1.5 : 1}
+                  opacity={focus && !lit ? 0.4 : 1}
+                />
               );
-            }
-
-            if (entity.type === "location") {
-              const s = r * 1.6;
-              return (
-                <g
-                  key={entity.name}
-                  transform={`translate(${pos.x},${pos.y})`}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <rect
-                    x={-s / 2}
-                    y={-s / 2}
-                    width={s}
-                    height={s}
-                    fill="#0a0a0a"
-                    stroke={strokeColor}
-                    strokeWidth={strokeW}
-                  />
-                  <text
-                    textAnchor="middle"
-                    dy=".35em"
-                    fill="#e1e0cc"
-                    fontSize={9}
-                    fontFamily="IBM Plex Mono, monospace"
-                  >
-                    {label}
-                  </text>
-                </g>
-              );
-            }
-
-            if (entity.type === "object") {
-              const s = r * 1.3;
-              return (
-                <g
-                  key={entity.name}
-                  transform={`translate(${pos.x},${pos.y})`}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <polygon
-                    points={`0,${-s} ${s},0 0,${s} ${-s},0`}
-                    fill="#0a0a0a"
-                    stroke={strokeColor}
-                    strokeWidth={strokeW}
-                  />
-                  <text
-                    textAnchor="middle"
-                    dy=".35em"
-                    fill="#e1e0cc"
-                    fontSize={9}
-                    fontFamily="IBM Plex Mono, monospace"
-                  >
-                    {label}
-                  </text>
-                </g>
-              );
-            }
-
-            const s = r * 1.2;
-            const hexPoints = [0, -s, s * 0.866, -s * 0.5, s * 0.866, s * 0.5, 0, s, -s * 0.866, s * 0.5, -s * 0.866, -s * 0.5]
-              .map((v, idx) => (idx % 2 === 0 ? v : ` ${v}`))
-              .join(",");
+            }),
+          )}
+          {nodes.map(({ entity, x, y, cos, sin }) => {
+            const r = 6 + Math.min(entity.last_mentioned - entity.first_appearance, 6) * 1.5;
+            const lit = focus?.entity === entity;
             return (
               <g
                 key={entity.name}
-                transform={`translate(${pos.x},${pos.y})`}
-                onMouseEnter={() => setHovered(i)}
+                transform={`translate(${x.toFixed(2)},${y.toFixed(2)})`}
+                onMouseEnter={() => setHovered(entity.name)}
                 onMouseLeave={() => setHovered(null)}
-                style={{ cursor: "pointer" }}
+                onClick={() => setSelected(entity.name)}
+                className="cursor-pointer"
               >
-                <polygon
-                  points={`0,${-s} ${(s * 0.866).toFixed(1)},${(-s * 0.5).toFixed(1)} ${(s * 0.866).toFixed(1)},${(s * 0.5).toFixed(1)} 0,${s} ${(-s * 0.866).toFixed(1)},${(s * 0.5).toFixed(1)} ${(-s * 0.866).toFixed(1)},${(-s * 0.5).toFixed(1)}`}
-                  fill="#0a0a0a"
-                  stroke={strokeColor}
-                  strokeWidth={strokeW}
-                />
+                <circle r={20} fill="transparent" />
+                <g className={lit ? "fill-ember" : "fill-cream"}><Shape type={entity.type} r={r} /></g>
                 <text
-                  textAnchor="middle"
+                  x={(cos * (r + 9)).toFixed(2)}
+                  y={(sin * (r + 13)).toFixed(2)}
                   dy=".35em"
-                  fill="#e1e0cc"
-                  fontSize={9}
-                  fontFamily="IBM Plex Mono, monospace"
+                  textAnchor={Math.abs(cos) < 0.15 ? "middle" : cos > 0 ? "start" : "end"}
+                  className={`text-[13px] ${lit ? "fill-ember font-semibold" : "fill-cream"}`}
                 >
-                  {label}
+                  {entity.name.length > 22 ? `${entity.name.slice(0, 21)}…` : entity.name}
                 </text>
               </g>
             );
           })}
         </svg>
-
-        {hovered !== null && hovered < visibleEntities.length && (
-          <div
-            className="absolute pointer-events-none border border-border bg-card px-4 py-3 max-w-56 z-10"
-            style={{
-              left: Math.min(tooltipPos.x + 12, 450),
-              top: Math.max(tooltipPos.y - 40, 8),
-            }}
-          >
-            <p className="font-mono text-sm text-foreground">
-              {visibleEntities[hovered].name}
-            </p>
-            <p className="font-mono text-xs text-muted mt-1">
-              Type: {visibleEntities[hovered].type}
-            </p>
-            <p className="font-mono text-xs text-muted">
-              Chapters: {visibleEntities[hovered].first_appearance}
-              {"\u2013"}
-              {visibleEntities[hovered].last_mentioned}
-            </p>
-            <p className="font-mono text-xs text-muted">
-              Status: {visibleEntities[hovered].status}
-            </p>
-          </div>
-        )}
-
-        <div className="absolute bottom-3 left-3 flex gap-4">
-          {legend.map((l) => (
-            <div key={l.shape} className="flex items-center gap-1.5">
-              {l.shape === "circle" && (
-                <span className="inline-block w-2 h-2 rounded-full border border-border" />
-              )}
-              {l.shape === "square" && (
-                <span className="inline-block w-2 h-2 border border-border" />
-              )}
-              {l.shape === "diamond" && (
-                <span className="inline-block w-2 h-2 border border-border rotate-45" />
-              )}
-              {l.shape === "hexagon" && (
-                <span
-                  className="inline-block w-2 h-2 border border-border"
-                  style={{ clipPath: "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)" }}
-                />
-              )}
-              <span className="font-mono text-[10px] text-muted">{l.label}</span>
-            </div>
-          ))}
-        </div>
       </div>
 
-      {visibleEntities.length === 0 && (
-        <p className="font-mono text-xs text-muted italic text-center py-8">
-          No entities found for chapter {chapter}.
-        </p>
-      )}
+      <div className="min-w-0">
+        <div aria-live="polite">
+          {chosen && (
+            <div className="mb-8 rounded-panel bg-surface p-5">
+              <h3 className="text-section font-semibold">{chosen.name}</h3>
+              <p className="text-ui text-muted">{chapterSpan(chosen.first_appearance, chosen.last_mentioned)}</p>
+              <p className="mt-2 text-base">
+                {together.length === 0 ? "Shares no chapters with anyone on record." : `Shares chapters with ${together.map((e) => e.name).join(", ")}.`}
+              </p>
+            </div>
+          )}
+        </div>
+        {TYPES.map(({ type, label }) => {
+          const items = visible.filter((e) => e.type === type);
+          return items.length === 0 ? null : (
+            <section key={type} className="mb-5">
+              <h3 className="flex items-center gap-2 text-ui text-muted">
+                <svg aria-hidden viewBox="-8 -8 16 16" className="size-3.5 fill-cream"><Shape type={type} r={6} /></svg>
+                {label}
+              </h3>
+              <ul className="mt-1 flex flex-wrap gap-x-4">
+                {items.map((e) => (
+                  <li key={e.name}>
+                    <button
+                      type="button"
+                      aria-pressed={selected === e.name}
+                      onClick={() => setSelected(selected === e.name ? null : e.name)}
+                      onMouseEnter={() => setHovered(e.name)}
+                      onMouseLeave={() => setHovered(null)}
+                      className="min-h-11 text-left text-base transition-colors hover:text-ember aria-pressed:font-semibold aria-pressed:text-ember sm:min-h-9"
+                    >
+                      {e.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

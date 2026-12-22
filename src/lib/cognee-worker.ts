@@ -106,7 +106,7 @@ function spawnWorker() {
     workerProcess = null;
     const pendingCopy = [...pending.entries()];
     pending.clear();
-    for (const [id, resolve] of pendingCopy) {
+    for (const [, resolve] of pendingCopy) {
       resolve({ ok: false, error: "Worker exited" });
     }
   });

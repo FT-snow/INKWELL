@@ -1,9 +1,11 @@
+import ChapterExample from "@/components/chapter-example";
 import Hero from "@/components/ui/prisma-hero";
 
 export default function Home() {
   return (
-    <div className="min-h-screen">
+    <main id="main" tabIndex={-1} className="outline-none">
       <Hero />
-    </div>
+      <ChapterExample />
+    </main>
   );
 }

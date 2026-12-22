@@ -1,12 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import Annotations from "@/components/annotations";
+import { chapterSpan, formatValue, humanize } from "@/lib/format";
 import type { Entity, Chapter } from "@/lib/types";
-
-function formatValue(v: unknown): string {
-  if (v === null || v === undefined) return "—";
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
 
 function groupAttributes(attrs: Record<string, unknown>) {
   const physical: [string, unknown][] = [];
@@ -49,181 +46,104 @@ function groupAttributes(attrs: Record<string, unknown>) {
   return { physical, relationships, other };
 }
 
-interface Props {
-  entities: Entity[];
-  chapters: Chapter[];
-  selectedCharacter: string;
-  onSelectCharacter: (name: string) => void;
+function Attributes({ title, items }: { title: string; items: [string, unknown][] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="mt-7">
+      <h4 className="text-section font-semibold">{title}</h4>
+      <dl className="mt-1">
+        {items.map(([k, v]) => (
+          <div key={k} className="grid gap-x-4 border-b border-line py-2.5 text-base sm:grid-cols-[9rem_1fr]">
+            <dt className="text-muted">{humanize(k)}</dt>
+            <dd className="[overflow-wrap:anywhere]">{formatValue(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
 }
 
-export default function CharacterArc({
-  entities,
-  chapters,
-  selectedCharacter,
-  onSelectCharacter,
-}: Props) {
-  const characters = entities.filter((e) => e.type === "character");
+function Detail({ character: c, chapters, onBack }: { character: Entity; chapters: Chapter[]; onBack: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // On a phone the list is replaced by this view, so focus follows it.
+    if (window.matchMedia("(max-width: 767px)").matches) heading.current?.focus();
+  }, []);
 
-  if (!selectedCharacter) {
-    return (
-      <div>
-        <h2 className="font-mono text-xs text-muted tracking-widest uppercase mb-4">Characters</h2>
-        <div className="space-y-2">
-          {characters.length === 0 && (
-            <p className="font-mono text-xs text-muted italic">No characters found.</p>
-          )}
-          {characters.map((c) => (
-            <button
-              key={c.name}
-              onClick={() => onSelectCharacter(c.name)}
-              className="w-full text-left border border-border px-4 py-3 font-mono text-sm text-foreground hover:bg-card-hover transition-colors"
-            >
-              <span className="text-foreground">{c.name}</span>
-              <span className="text-muted ml-2">({c.status})</span>
-              <span className="text-muted ml-2 text-xs">
-                Ch.{c.first_appearance}–{c.last_mentioned}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  const character = entities.find((e) => e.name === selectedCharacter);
-  if (!character) return null;
-
-  const timelineChapters = chapters.filter(
-    (ch) =>
-      ch.chapter_id >= character.first_appearance &&
-      ch.chapter_id <= character.last_mentioned
-  );
-
-  const { physical, relationships, other } = groupAttributes(character.attributes);
+  const { physical, relationships, other } = groupAttributes(c.attributes ?? {});
+  const span = [...new Map(chapters.map((ch) => [ch.chapter_id, ch])).values()]
+    .filter((ch) => ch.chapter_id >= c.first_appearance && ch.chapter_id <= c.last_mentioned)
+    .sort((a, b) => a.chapter_id - b.chapter_id);
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="font-mono text-lg text-foreground">{character.name}</h2>
-          <p className="font-mono text-xs text-muted mt-1">
-            {character.type} &middot; Ch.{character.first_appearance}–{character.last_mentioned}{" "}
-            &middot; {character.status}
-          </p>
-        </div>
-        <button
-          onClick={() => onSelectCharacter("")}
-          className="border border-border px-3 py-1.5 font-mono text-xs text-muted hover:text-foreground hover:border-foreground transition-colors"
-        >
-          &larr; Back
-        </button>
-      </div>
+      <button type="button" onClick={onBack} className="btn-text mb-2 md:hidden">All characters</button>
+      <h3 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-[-0.01em] outline-none">{c.name}</h3>
+      {c.aliases?.length > 0 && <p className="mt-1 text-base text-muted">Also called {c.aliases.join(", ")}</p>}
+      <Annotations targetType="entity" targetId={c.name} />
 
-      <div className="relative pl-6 border-l border-border">
-        {timelineChapters.length === 0 && (
-          <p className="font-mono text-xs text-muted italic py-4">No chapter data.</p>
-        )}
-        {timelineChapters.map((ch, i) => {
-          const chapterAttrs =
-            ch.chapter_id === character.last_mentioned
-              ? getChapterAttrs(character, ch.chapter_id)
-              : [];
-          return (
-            <div key={ch.chapter_id} className="relative pb-6 last:pb-0">
-              <div
-                className={`absolute -left-[25px] top-0 w-3 h-3 rounded-full border ${
-                  ch.chapter_id === character.first_appearance
-                    ? "bg-foreground border-foreground"
-                    : ch.chapter_id === character.last_mentioned
-                      ? "bg-background border-foreground"
-                      : "bg-background border-border"
-                }`}
-              />
-              <p className="font-mono text-xs text-muted mb-1">
-                Ch.{ch.chapter_id}
-                {ch.title ? ` — ${ch.title}` : ""}
-              </p>
-              {ch.chapter_id === character.first_appearance && (
-                <p className="font-mono text-xs text-foreground">First appearance</p>
-              )}
-              {ch.chapter_id === character.last_mentioned && (
-                <p className="font-mono text-xs text-foreground">Last mentioned</p>
-              )}
-              {chapterAttrs.length > 0 && (
-                <div className="mt-2 space-y-0.5">
-                  {chapterAttrs.map(([key, value]) => (
-                    <p key={key} className="font-mono text-xs text-muted">
-                      <span className="text-muted">{key}:</span> {formatValue(value)}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <section className="mt-5">
+        <h4 className="text-section font-semibold">{chapterSpan(c.first_appearance, c.last_mentioned)}</h4>
+        <ol className="mt-2 space-y-1.5 text-base">
+          {span.map((ch) => (
+            <li key={ch.chapter_id} className="flex flex-wrap gap-x-3">
+              <span className="w-5 text-right tabular-nums text-muted">{ch.chapter_id}</span>
+              <span>{ch.title || "Untitled"}</span>
+              <span className="text-muted">
+                {ch.chapter_id === c.first_appearance && "First appears"}
+                {c.first_appearance !== c.last_mentioned && ch.chapter_id === c.last_mentioned && "Last mentioned"}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-      <div className="mt-8 border-t border-border pt-6">
-        <h3 className="font-mono text-xs text-muted tracking-widest uppercase mb-4">
-          Attributes
-        </h3>
-
-        {physical.length > 0 && (
-          <div className="mb-5">
-            <p className="font-mono text-[10px] text-muted tracking-wider uppercase mb-2">
-              Physical
-            </p>
-            <div className="space-y-1.5">
-              {physical.map(([k, v]) => (
-                <div key={k} className="flex gap-3 font-mono text-sm">
-                  <span className="text-muted w-28 shrink-0">{k}</span>
-                  <span className="text-foreground">{formatValue(v)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {relationships.length > 0 && (
-          <div className="mb-5">
-            <p className="font-mono text-[10px] text-muted tracking-wider uppercase mb-2">
-              Relationships
-            </p>
-            <div className="space-y-1.5">
-              {relationships.map(([k, v]) => (
-                <div key={k} className="flex gap-3 font-mono text-sm">
-                  <span className="text-muted w-28 shrink-0">{k}</span>
-                  <span className="text-foreground">{formatValue(v)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {other.length > 0 && (
-          <div>
-            <p className="font-mono text-[10px] text-muted tracking-wider uppercase mb-2">
-              Other
-            </p>
-            <div className="space-y-1.5">
-              {other.map(([k, v]) => (
-                <div key={k} className="flex gap-3 font-mono text-sm">
-                  <span className="text-muted w-28 shrink-0">{k}</span>
-                  <span className="text-foreground">{formatValue(v)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {Object.keys(character.attributes).length === 0 && (
-          <p className="font-mono text-xs text-muted italic">No attributes recorded.</p>
-        )}
-      </div>
+      <Attributes title="Appearance" items={physical} />
+      <Attributes title="Ties to others" items={relationships} />
+      <Attributes title="Details" items={other} />
+      {physical.length + relationships.length + other.length === 0 && (
+        <p className="mt-6 text-base text-muted">No details recorded yet.</p>
+      )}
     </div>
   );
 }
 
-function getChapterAttrs(entity: Entity, chapterId: number): [string, unknown][] {
-  return Object.entries(entity.attributes);
+export default function CharacterArc({ entities, chapters }: { entities: Entity[]; chapters: Chapter[] }) {
+  const [selected, setSelected] = useState("");
+  const characters = entities
+    .filter((e) => e.type === "character")
+    .sort((a, b) => a.first_appearance - b.first_appearance || a.name.localeCompare(b.name));
+
+  if (characters.length === 0) {
+    return <p className="text-base text-muted">No characters on record yet. Inkwell looks for them each time you add a chapter.</p>;
+  }
+
+  // On wide screens the first character is shown until one is chosen.
+  const current = characters.find((c) => c.name === selected) ?? characters[0];
+
+  return (
+    <div className="grid gap-10 md:grid-cols-[18rem_minmax(0,1fr)]">
+      <ul className={`${selected ? "hidden md:block" : ""} self-start`}>
+        {characters.map((c) => (
+          <li key={c.name}>
+            <button
+              type="button"
+              aria-current={c === current || undefined}
+              onClick={() => setSelected(c.name)}
+              className={`flex min-h-11 w-full flex-wrap items-baseline justify-between gap-x-3 rounded-control py-2.5 text-left text-base transition-colors hover:bg-surface md:px-3 ${c === current ? "md:bg-raised" : ""}`}
+            >
+              <span className="font-medium">
+                {c.name}
+                {c.status === "archived" && <span className="font-normal text-muted"> (archived)</span>}
+              </span>
+              <span className="text-meta text-muted">{chapterSpan(c.first_appearance, c.last_mentioned)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className={selected ? "" : "hidden md:block"}>
+        <Detail key={current.name} character={current} chapters={chapters} onBack={() => setSelected("")} />
+      </div>
+    </div>
+  );
 }
