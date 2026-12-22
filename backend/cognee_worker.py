@@ -39,7 +39,7 @@ os.environ.setdefault("LLM_ENDPOINT", "https://openrouter.ai/api/v1")
 import cognee
 
 sys.path.insert(0, os.path.dirname(__file__))
-from schemas import Chapter, Thread, Contradiction, Entity, EntityAttribute, Author, Annotation, ReviewSummary
+from schemas import Chapter, Thread, Contradiction, Entity, EntityAttribute, Author, Annotation, ReaderNote, ReviewSummary
 
 
 STORY_DATASET = "inkwell"
@@ -445,7 +445,9 @@ async def detect_contradictions(entities: list[Entity], current_ch: int, history
     downweighted = history.get("downweighted_keys", [])
     for c in cs:
         for dw in downweighted:
-            if c.entity_name == dw["entity_name"] and c.attribute_key == dw["attribute_key"]:
+            # Seed data stores dicts; handle_annotation_feedback stores "entity:attribute" strings.
+            key = dw if isinstance(dw, str) else f"{dw['entity_name']}:{dw['attribute_key']}"
+            if key == f"{c.entity_name}:{c.attribute_key}":
                 c.confidence -= 0.3
                 break
     return [c for c in cs if c.confidence >= 0.5]
@@ -550,6 +552,7 @@ async def handle_delete_story(data: dict) -> dict:
     # Remove all records associated with this story
     for key in ("chapters", "entities", "contradictions", "threads", "annotations", "reader_notes"):
         history[key] = [r for r in history.get(key, []) if r.get("story_name") != name]
+    history["stories"] = [s for s in history.get("stories", []) if s != name]
     save_history(history)
     return {"status": "deleted", "name": name}
 

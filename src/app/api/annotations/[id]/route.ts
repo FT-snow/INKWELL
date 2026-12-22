@@ -9,7 +9,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!status) {
       return Response.json({ error: "Missing status" }, { status: 400 });
     }
-    const data = await cogneeCommand("update_annotation", { annotation_id: id, status });
+    const data = await cogneeCommand("update_annotation", { id, status });
     return Response.json(data);
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
